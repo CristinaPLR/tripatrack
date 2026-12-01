@@ -127,6 +127,9 @@ public class Main {
                     }
                 }
             });
+            config.routes.get("/dishes", DishHandlers::list);
+            config.routes.post("/meals", MealHandlers::create);
+            config.routes.post("/symptoms", SymptomHandlers::create);
         }).start(7070);
     }
 
@@ -136,7 +139,7 @@ public class Main {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private static Long authenticate(Context ctx) throws SQLException {
+    static Long authenticate(Context ctx) throws SQLException {
         String header = ctx.header("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {
             ctx.status(401).json(Map.of("error", "Missing token"));
