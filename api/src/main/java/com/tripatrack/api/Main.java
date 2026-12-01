@@ -130,6 +130,9 @@ public class Main {
             config.routes.get("/dishes", DishHandlers::list);
             config.routes.post("/meals", MealHandlers::create);
             config.routes.post("/symptoms", SymptomHandlers::create);
+            config.routes.get("/meals", HistoryHandlers::meals);
+            config.routes.get("/symptoms", HistoryHandlers::symptoms);
+            config.routes.get("/triggers", TriggerHandlers::list);
         }).start(7070);
     }
 
