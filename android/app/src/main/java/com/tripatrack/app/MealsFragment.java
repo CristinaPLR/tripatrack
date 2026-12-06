@@ -5,9 +5,11 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.ListView;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
@@ -24,21 +26,30 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class MealsFragment extends Fragment {
 
     private final List<Long> dishIds = new ArrayList<>();
     private final List<String> dishNames = new ArrayList<>();
-    private final List<String> historyLines = new ArrayList<>();
+    private final List<Long> allIngredientIds = new ArrayList<>();
+    private final List<String> allIngredientNames = new ArrayList<>();
+    // ingrediente -> su casilla (mantiene el orden en que se agregaron)
+    private final Map<Long, CheckBox> boxes = new LinkedHashMap<>();
 
     private Spinner dishSpinner;
+    private Spinner extraSpinner;
+    private LinearLayout ingredientsContainer;
+    private LinearLayout historyContainer;
     private Button timeButton;
     private Button saveButton;
+    private Button addExtraButton;
     private TextView messageText;
     private ArrayAdapter<String> dishAdapter;
-    private ArrayAdapter<String> historyAdapter;
+    private ArrayAdapter<String> extraAdapter;
     private int hour;
     private int minute;
 
@@ -54,16 +65,33 @@ public class MealsFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
 
         dishSpinner = view.findViewById(R.id.dishSpinner);
+        extraSpinner = view.findViewById(R.id.extraSpinner);
+        ingredientsContainer = view.findViewById(R.id.ingredientsContainer);
+        historyContainer = view.findViewById(R.id.historyContainer);
         timeButton = view.findViewById(R.id.timeButton);
         saveButton = view.findViewById(R.id.saveButton);
+        addExtraButton = view.findViewById(R.id.addExtraButton);
         messageText = view.findViewById(R.id.messageText);
 
         dishAdapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, dishNames);
         dishAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         dishSpinner.setAdapter(dishAdapter);
 
-        historyAdapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_list_item_1, historyLines);
-        ((ListView) view.findViewById(R.id.historyList)).setAdapter(historyAdapter);
+        extraAdapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, allIngredientNames);
+        extraAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        extraSpinner.setAdapter(extraAdapter);
+
+        // Al cambiar de plato, se cargan sus ingredientes estándar
+        dishSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View v, int position, long id) {
+                loadDishIngredients();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
 
         LocalTime now = LocalTime.now();
         hour = now.getHour();
@@ -76,14 +104,21 @@ public class MealsFragment extends Fragment {
                     minute = m;
                     updateTimeButton();
                 }, hour, minute, true).show());
+        addExtraButton.setOnClickListener(v -> addExtra());
         saveButton.setOnClickListener(v -> saveMeal());
 
         loadDishes();
+        loadAllIngredients();
         loadHistory();
     }
 
     private void updateTimeButton() {
         timeButton.setText(String.format(Locale.US, "Hora: %02d:%02d", hour, minute));
+    }
+
+    private long selectedDishId() {
+        int position = dishSpinner.getSelectedItemPosition();
+        return position < 0 || position >= dishIds.size() ? -1 : dishIds.get(position);
     }
 
     private void loadDishes() {
@@ -105,10 +140,86 @@ public class MealsFragment extends Fragment {
                     dishNames.add(dish.getString("name"));
                 }
                 dishAdapter.notifyDataSetChanged();
+                loadDishIngredients();
             } catch (JSONException e) {
                 messageText.setText("Respuesta inesperada del servidor");
             }
         });
+    }
+
+    private void loadAllIngredients() {
+        ApiClient.call("GET", "/ingredients", null, null, r -> {
+            if (!isAdded() || r.code != 200) {
+                return;
+            }
+            try {
+                JSONArray array = new JSONArray(r.body);
+                allIngredientIds.clear();
+                allIngredientNames.clear();
+                for (int i = 0; i < array.length(); i++) {
+                    JSONObject ingredient = array.getJSONObject(i);
+                    allIngredientIds.add(ingredient.getLong("id"));
+                    allIngredientNames.add(ingredient.getString("name"));
+                }
+                extraAdapter.notifyDataSetChanged();
+            } catch (JSONException e) {
+                messageText.setText("Respuesta inesperada del servidor");
+            }
+        });
+    }
+
+    private void loadDishIngredients() {
+        long dishId = selectedDishId();
+        if (dishId < 0) {
+            return;
+        }
+        ApiClient.call("GET", "/dishes/" + dishId + "/ingredients", null, null, r -> {
+            if (!isAdded()) {
+                return;
+            }
+            // Si ya elegiste otro plato mientras tanto, esta respuesta quedó vieja
+            if (selectedDishId() != dishId) {
+                return;
+            }
+            if (r.code != 200) {
+                messageText.setText(errorText(r));
+                return;
+            }
+            try {
+                JSONArray array = new JSONArray(r.body);
+                ingredientsContainer.removeAllViews();
+                boxes.clear();
+                for (int i = 0; i < array.length(); i++) {
+                    JSONObject ingredient = array.getJSONObject(i);
+                    addIngredientBox(ingredient.getLong("id"), ingredient.getString("name"));
+                }
+            } catch (JSONException e) {
+                messageText.setText("Respuesta inesperada del servidor");
+            }
+        });
+    }
+
+    // Devuelve false si ese ingrediente ya estaba en la lista
+    private boolean addIngredientBox(long id, String label) {
+        if (boxes.containsKey(id)) {
+            return false;
+        }
+        CheckBox box = new CheckBox(requireContext());
+        box.setText(label);
+        box.setChecked(true);
+        ingredientsContainer.addView(box);
+        boxes.put(id, box);
+        return true;
+    }
+
+    private void addExtra() {
+        int position = extraSpinner.getSelectedItemPosition();
+        if (position < 0 || position >= allIngredientIds.size()) {
+            return;
+        }
+        boolean added = addIngredientBox(allIngredientIds.get(position),
+                allIngredientNames.get(position) + " (agregado)");
+        messageText.setText(added ? "" : "Ese ingrediente ya está en la lista");
     }
 
     private void loadHistory() {
@@ -126,32 +237,52 @@ public class MealsFragment extends Fragment {
             }
             try {
                 JSONArray array = new JSONArray(r.body);
-                historyLines.clear();
+                historyContainer.removeAllViews();
                 DateTimeFormatter format = DateTimeFormatter.ofPattern("d MMM HH:mm",
                         Locale.forLanguageTag("es"));
-                for (int i = 0; i < array.length(); i++) {
+                int shown = Math.min(array.length(), 10);
+                for (int i = 0; i < shown; i++) {
                     JSONObject meal = array.getJSONObject(i);
                     String when = OffsetDateTime.parse(meal.getString("eatenAt"))
                             .atZoneSameInstant(ZoneId.systemDefault())
                             .format(format);
-                    historyLines.add(meal.getString("dishName") + " · " + when);
+                    addHistoryLine(meal.getString("dishName") + " · " + when);
                 }
-                if (historyLines.isEmpty()) {
-                    historyLines.add("Aún no registras comidas");
+                if (shown == 0) {
+                    addHistoryLine("Aún no registras comidas");
                 }
-                historyAdapter.notifyDataSetChanged();
             } catch (JSONException e) {
                 messageText.setText("Respuesta inesperada del servidor");
             }
         });
     }
 
+    private void addHistoryLine(String text) {
+        TextView line = new TextView(requireContext());
+        line.setText(text);
+        line.setTextSize(15);
+        int padding = (int) (8 * getResources().getDisplayMetrics().density);
+        line.setPadding(0, padding, 0, padding);
+        historyContainer.addView(line);
+    }
+
     private void saveMeal() {
-        if (dishIds.isEmpty()) {
+        long dishId = selectedDishId();
+        if (dishId < 0) {
             messageText.setText("Aún no cargan los platos");
             return;
         }
-        long dishId = dishIds.get(dishSpinner.getSelectedItemPosition());
+
+        JSONArray ingredientIds = new JSONArray();
+        for (Map.Entry<Long, CheckBox> entry : boxes.entrySet()) {
+            if (entry.getValue().isChecked()) {
+                ingredientIds.put(entry.getKey());
+            }
+        }
+        if (ingredientIds.length() == 0) {
+            messageText.setText("Marca al menos un ingrediente");
+            return;
+        }
 
         // Hora elegida hoy; si queda en el futuro, se toma de ayer
         OffsetDateTime eatenAt = OffsetDateTime.now()
@@ -164,6 +295,7 @@ public class MealsFragment extends Fragment {
         try {
             body.put("dishId", dishId);
             body.put("eatenAt", eatenAt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+            body.put("ingredientIds", ingredientIds);
         } catch (JSONException e) {
             messageText.setText("No se pudo preparar la solicitud");
             return;
@@ -178,6 +310,7 @@ public class MealsFragment extends Fragment {
             saveButton.setEnabled(true);
             if (r.code == 201) {
                 messageText.setText("Comida guardada ✓");
+                loadDishIngredients(); // vuelve a la lista estándar del plato
                 loadHistory();
             } else if (r.code == 401) {
                 ((MainActivity) requireActivity()).endSession();
@@ -192,7 +325,7 @@ public class MealsFragment extends Fragment {
             return r.body;
         }
         if (r.code == 400) {
-            return "Datos inválidos. Revisa el plato y la hora.";
+            return "Datos inválidos. Revisa el plato, los ingredientes y la hora.";
         }
         return "Error inesperado (" + r.code + ")";
     }

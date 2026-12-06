@@ -67,8 +67,8 @@ public class TriggerHandlers {
 
             try (PreparedStatement statement = connection.prepareStatement(
                     "select distinct m.id from meal_logs m "
-                            + "join dish_ingredients di on di.dish_id = m.dish_id "
-                            + "join ingredients i on i.id = di.ingredient_id "
+                            + "join meal_ingredients mi on mi.meal_id = m.id "
+                            + "join ingredients i on i.id = mi.ingredient_id "
                             + "where m.user_id = ? and i.is_classified = false")) {
                 statement.setLong(1, userId);
                 try (ResultSet result = statement.executeQuery()) {
@@ -80,8 +80,8 @@ public class TriggerHandlers {
 
             try (PreparedStatement statement = connection.prepareStatement(
                     "select distinct m.id as meal_id, g.name from meal_logs m "
-                            + "join dish_ingredients di on di.dish_id = m.dish_id "
-                            + "join ingredient_groups ig on ig.ingredient_id = di.ingredient_id "
+                            + "join meal_ingredients mi on mi.meal_id = m.id "
+                            + "join ingredient_groups ig on ig.ingredient_id = mi.ingredient_id "
                             + "join fodmap_groups g on g.id = ig.group_id "
                             + "where m.user_id = ?")) {
                 statement.setLong(1, userId);
