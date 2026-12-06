@@ -133,6 +133,8 @@ public class Main {
             config.routes.get("/meals", HistoryHandlers::meals);
             config.routes.get("/symptoms", HistoryHandlers::symptoms);
             config.routes.get("/triggers", TriggerHandlers::list);
+            config.routes.get("/admin/ingredients", AdminHandlers::listIngredients);
+            config.routes.put("/admin/ingredients/{id}", AdminHandlers::updateIngredient);
         }).start(7070);
     }
 
