@@ -2,12 +2,11 @@ package com.tripatrack.app;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.fragment.app.Fragment;
 
-import org.json.JSONException;
-import org.json.JSONObject;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -15,36 +14,40 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        String token = SessionStore.token(this);
-        if (token == null) {
+        if (SessionStore.token(this) == null) {
             goToLogin();
             return;
         }
 
         setContentView(R.layout.activity_main);
-        TextView welcome = findViewById(R.id.welcomeText);
-        welcome.setText("Cargando...");
+        findViewById(R.id.logoutButton).setOnClickListener(v -> endSession());
 
-        // El servidor confirma que el token sigue vigente
-        ApiClient.call("GET", "/me", token, null, r -> {
-            if (r.code == 200) {
-                try {
-                    welcome.setText("Sesión iniciada como\n" + new JSONObject(r.body).getString("email"));
-                } catch (JSONException e) {
-                    welcome.setText("Respuesta inesperada del servidor");
-                }
-            } else if (r.code == 401) {
-                SessionStore.clear(this);
-                goToLogin();
+        BottomNavigationView nav = findViewById(R.id.bottomNav);
+        nav.setOnItemSelectedListener(item -> {
+            Fragment fragment;
+            int id = item.getItemId();
+            if (id == R.id.nav_meals) {
+                fragment = new MealsFragment();
+            } else if (id == R.id.nav_symptoms) {
+                fragment = new SymptomsFragment();
             } else {
-                welcome.setText(r.code == -1 ? r.body : "Error " + r.code);
+                fragment = new PatternsFragment();
             }
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.fragmentContainer, fragment)
+                    .commit();
+            return true;
         });
 
-        findViewById(R.id.logoutButton).setOnClickListener(v -> {
-            SessionStore.clear(this);
-            goToLogin();
-        });
+        if (savedInstanceState == null) {
+            nav.setSelectedItemId(R.id.nav_meals);
+        }
+    }
+
+    // Sirve para el botón Salir y para cuando el servidor dice que el token venció
+    public void endSession() {
+        SessionStore.clear(this);
+        goToLogin();
     }
 
     private void goToLogin() {

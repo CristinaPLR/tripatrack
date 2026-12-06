@@ -12,5 +12,8 @@
         <item name="colorSurface">@color/white</item>
         <item name="colorOnSurface">@color/deep_teal</item>
         <item name="android:statusBarColor">@color/deep_teal</item>
+        <item name="colorSecondaryContainer">@color/mint</item>
+        <item name="colorOnSecondaryContainer">@color/deep_teal</item>
+        <item name="colorSurfaceContainer">@color/white</item>
     </style>
 </resources>

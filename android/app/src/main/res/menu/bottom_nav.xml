@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_meals"
+        android:icon="@android:drawable/ic_menu_edit"
+        android:title="Comidas" />
+    <item
+        android:id="@+id/nav_symptoms"
+        android:icon="@android:drawable/ic_menu_info_details"
+        android:title="Síntomas" />
+    <item
+        android:id="@+id/nav_patterns"
+        android:icon="@android:drawable/ic_menu_search"
+        android:title="Patrones" />
+</menu>
